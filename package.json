@@ -1,0 +1,13 @@
+{
+  "name": "raushan-battle-arena-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Starter online multiplayer browser prototype",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ws": "^8.18.0"
+  }
+}
