@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Raushan Roy — Battle Arena</title>
+<style>
+:root{--bg:#0a1020;--panel:#131d31;--line:#263651;--cyan:#62d6ff;--muted:#9eb0c9}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% 0,#1c3150,#0a1020 65%);color:#eef5ff;font-family:system-ui,Arial,sans-serif}
+header{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:clamp(18px,4vw,26px);margin:0;letter-spacing:.04em}.tag{font-size:11px;color:#08121e;background:var(--cyan);padding:5px 9px;border-radius:99px;font-weight:800}
+main{max-width:1050px;margin:auto;padding:16px;display:grid;grid-template-columns:1fr 280px;gap:14px}
+.panel{background:#111b2dcc;border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 12px 35px #0005}
+h2{font-size:15px;margin:0 0 10px;color:#d8e9ff}.sub{font-size:12px;color:var(--muted);line-height:1.5}
+canvas{width:100%;height:auto;display:block;background:#172a34;border:1px solid #39526a;border-radius:12px;touch-action:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+button,select,input{background:#1c2b43;color:#eef5ff;border:1px solid #38516f;border-radius:9px;padding:10px;font:inherit}
+button{cursor:pointer}button.primary{background:#62d6ff;color:#07111d;font-weight:800;border:0}
+button:active{transform:scale(.98)}input{min-width:0;flex:1}
+.status{font-size:12px;color:#a9bdd7}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e7b45d;margin-right:6px}
+.dot.ok{background:#61e0a1}.player{padding:8px;border:1px solid #293d59;border-radius:9px;margin:6px 0;font-size:12px;display:flex;justify-content:space-between}
+.controls{display:flex;gap:8px;justify-content:center;margin-top:10px}.controls button{min-width:54px;min-height:48px;font-size:18px}
+.note{font-size:11px;color:#9eb0c9;margin-top:10px}
+@media(max-width:760px){main{grid-template-columns:1fr;padding:10px}header{padding:14px}.side{display:grid;grid-template-columns:1fr 1fr;gap:10px}.side .panel{min-width:0}}
+</style>
+</head>
+<body>
+<header><h1>RAUSHAN ROY <span style="color:#62d6ff">BATTLE ARENA</span></h1><span class="tag">MULTIPLAYER TEST</span></header>
+<main>
+<section class="panel">
+  <div class="row" style="justify-content:space-between"><h2>Online Arena</h2><span class="status" id="connection"><i class="dot"></i>Connecting…</span></div>
+  <canvas id="arena" width="800" height="500" aria-label="Multiplayer arena"></canvas>
+  <div class="controls">
+    <button data-move="up">↑</button>
+  </div>
+  <div class="controls">
+    <button data-move="left">←</button><button data-move="down">↓</button><button data-move="right">→</button>
+  </div>
+  <div class="note">Move with arrow keys, WASD, or the touch controls. This first prototype uses abstract energy-tag gameplay rather than realistic weapons.</div>
+</section>
+<aside class="side">
+  <section class="panel">
+    <h2>Player profile</h2>
+    <div class="row"><input id="playerName" maxlength="16" placeholder="Your player name"><button id="saveProfile">Save</button></div>
+    <div class="row"><label class="sub" for="color">Avatar colour</label><input id="color" type="color" value="#62d6ff" style="max-width:70px;flex:0"></div>
+    <p class="sub">Photo-based avatars, hairstyles, outfits and full 3D character models are planned for a later build.</p>
+  </section>
+  <section class="panel">
+    <h2>Choose a real-world inspired map</h2>
+    <select id="mapSelect" style="width:100%">
+      <option>Bihar</option><option>Delhi</option><option>Lucknow</option><option>Rajasthan</option>
+    </select>
+    <p class="sub" id="mapInfo">Bihar — Patna-inspired arena layout.</p>
+  </section>
+  <section class="panel">
+    <h2>Players online</h2><div id="players"><p class="sub">Waiting for server…</p></div>
+  </section>
+</aside>
+</main>
+<script>
+const canvas=document.getElementById("arena"),ctx=canvas.getContext("2d");
+const connection=document.getElementById("connection"),playersEl=document.getElementById("players");
+let myId=null, players=[], ws=null, myMap="Bihar";
+const mapInfo={
+ "Bihar":"Patna-inspired arena layout — planned landmarks include Gandhi Maidan and riverfront scenery.",
+ "Delhi":"Delhi-inspired arena layout — planned landmarks include India Gate and Red Fort surroundings.",
+ "Lucknow":"Lucknow-inspired arena layout — planned landmarks include Rumi Darwaza and old-city streets.",
+ "Rajasthan":"Jaipur-inspired arena layout — planned landmarks include Hawa Mahal and desert-coloured architecture."
+};
+function connect(){
+ const proto=location.protocol==="https:"?"wss":"ws";
+ ws=new WebSocket(`${proto}://${location.host}`);
+ ws.onopen=()=>{connection.innerHTML='<i class="dot ok"></i>Online server connected';};
+ ws.onclose=()=>{connection.innerHTML='<i class="dot"></i>Disconnected — refresh after server is available';};
+ ws.onerror=()=>{connection.innerHTML='<i class="dot"></i>Connection error';};
+ ws.onmessage=e=>{
+  const m=JSON.parse(e.data);
+  if(m.type==="welcome"){myId=m.id;players=m.players;renderPlayers();draw();}
+  if(m.type==="join"){if(!players.some(p=>p.id===m.player.id))players.push(m.player);renderPlayers();draw();}
+  if(m.type==="leave"){players=players.filter(p=>p.id!==m.id);renderPlayers();draw();}
+  if(m.type==="state"){players=m.players;renderPlayers();draw();}
+ };
+}
+function send(obj){if(ws&&ws.readyState===1)ws.send(JSON.stringify(obj));}
+function renderPlayers(){
+ playersEl.innerHTML="";
+ players.filter(p=>p.map===myMap).forEach(p=>{
+  const d=document.createElement("div");d.className="player";
+  const a=document.createElement("span");a.textContent=p.name+(p.id===myId?" (you)":"");
+  const b=document.createElement("span");b.textContent="●";b.style.color=p.color;
+  d.append(a,b);playersEl.append(d);
+ });
+ if(!players.some(p=>p.map===myMap)){playersEl.innerHTML='<p class="sub">No players on this map yet.</p>';}
+}
+function draw(){
+ ctx.clearRect(0,0,800,500);
+ ctx.fillStyle="#18343a";ctx.fillRect(0,0,800,500);
+ ctx.strokeStyle="#2d5354";ctx.lineWidth=1;
+ for(let x=0;x<800;x+=50){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,500);ctx.stroke();}
+ for(let y=0;y<500;y+=50){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(800,y);ctx.stroke();}
+ // stylized non-combat arena props
+ ctx.fillStyle="#274a50";for(let i=0;i<8;i++){ctx.fillRect(35+i*98,35+(i%2)*365,48,34);}
+ ctx.fillStyle="#b7d4d0";ctx.font="bold 16px system-ui";ctx.fillText(myMap.toUpperCase()+" ARENA",20,25);
+ players.filter(p=>p.map===myMap).forEach(p=>{
+  ctx.fillStyle="#0008";ctx.beginPath();ctx.ellipse(p.x,p.y+13,14,5,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,11,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#eaf5ff";ctx.fillRect(p.x-5,p.y+10,10,15);
+  ctx.font="12px system-ui";ctx.textAlign="center";ctx.fillStyle="#fff";ctx.fillText(p.name,p.x,p.y-18);
+ });
+ ctx.textAlign="left";
+}
+function move(dx,dy){
+ const me=players.find(p=>p.id===myId);if(!me)return;
+ send({type:"move",x:me.x+dx,y:me.y+dy});
+}
+document.addEventListener("keydown",e=>{
+ const k=e.key.toLowerCase(),step=12;
+ if(["arrowup","w"].includes(k)){e.preventDefault();move(0,-step);}
+ if(["arrowdown","s"].includes(k)){e.preventDefault();move(0,step);}
+ if(["arrowleft","a"].includes(k)){e.preventDefault();move(-step,0);}
+ if(["arrowright","d"].includes(k)){e.preventDefault();move(step,0);}
+});
+document.querySelectorAll("[data-move]").forEach(b=>{
+ const dirs={up:[0,-12],down:[0,12],left:[-12,0],right:[12,0]};
+ const act=()=>move(...dirs[b.dataset.move]);
+ b.addEventListener("click",act);
+ b.addEventListener("touchstart",e=>{e.preventDefault();act();},{passive:false});
+});
+document.getElementById("saveProfile").onclick=()=>{
+ send({type:"profile",name:document.getElementById("playerName").value||"Player",color:document.getElementById("color").value});
+};
+document.getElementById("mapSelect").onchange=e=>{
+ myMap=e.target.value;document.getElementById("mapInfo").textContent=mapInfo[myMap];
+ send({type:"map",map:myMap});renderPlayers();draw();
+};
+connect();draw();
+</script>
+</body></html>
